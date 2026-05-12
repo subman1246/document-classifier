@@ -1,0 +1,226 @@
+# Document Classifier
+
+A text document classifier trained on the [20 Newsgroups](http://qwone.com/~jason/20Newsgroups/) dataset.
+Paste any document and the model predicts which of **8 newsgroup categories** it belongs to,
+returning the top-3 results with confidence scores.
+
+A **Gradio UI** and a **REST API** are served together on a single port — no separate processes needed.
+
+🤗 **Live demo:** _[Hugging Face Space — link coming soon]_
+
+---
+
+## Categories
+
+| Category | Topic |
+|---|---|
+| `comp.graphics` | Computer graphics, rendering, image processing |
+| `comp.sys.ibm.pc.hardware` | PC hardware, components, peripherals |
+| `rec.sport.hockey` | Ice hockey, NHL, games and players |
+| `sci.crypt` | Cryptography, encryption, security protocols |
+| `sci.electronics` | Electronics, circuits, components |
+| `sci.med` | Medicine, diseases, treatments, pharmacology |
+| `sci.space` | Space exploration, astronomy, NASA missions |
+| `talk.politics.misc` | Political discussion, policy, government |
+
+---
+
+## Running locally
+
+### 1 — Prerequisites
+
+Python 3.9 or newer.
+
+```bash
+pip install -r requirements.txt
+```
+
+### 2 — Train the model
+
+Downloads the 20 Newsgroups dataset (~15 MB), trains the pipeline, and saves
+`model/classifier.pkl` and `model/categories.json`.
+
+```bash
+python train.py
+```
+
+Expected output:
+
+```
+Training samples: 4612
+Test samples:     3069
+
+Training accuracy: 0.9759
+Test accuracy:     0.7667
+```
+
+### 3 — Start the server
+
+```bash
+python app.py
+```
+
+| Interface | URL |
+|---|---|
+| Gradio UI | http://localhost:7860 |
+| REST API | http://localhost:7860/classify |
+| OpenAPI docs | http://localhost:7860/docs |
+
+Or with uvicorn directly:
+
+```bash
+uvicorn app:app --host 0.0.0.0 --port 7860
+```
+
+---
+
+## Docker
+
+The model is **trained during the Docker build** and baked into the image.
+Containers start instantly with no training step at runtime.
+
+### Build
+
+```bash
+docker build -t document-classifier .
+```
+
+> The build downloads the dataset and trains the model (~2–3 minutes on first run).
+> Subsequent builds use the cached dependency layer and only re-train if source files change.
+
+### Run
+
+```bash
+docker run -p 7860:7860 document-classifier
+```
+
+Then open http://localhost:7860.
+
+---
+
+## API reference
+
+### `POST /classify`
+
+Classify a document. Returns the top predicted category and the top-3 ranked results.
+
+**Request**
+
+```json
+{
+  "text": "your document text here"
+}
+```
+
+**Response**
+
+```json
+{
+  "category": "sci.space",
+  "confidence": 0.6530,
+  "top_3": [
+    { "category": "sci.space",       "confidence": 0.6530 },
+    { "category": "sci.electronics", "confidence": 0.1102 },
+    { "category": "sci.med",         "confidence": 0.0847 }
+  ]
+}
+```
+
+**curl example**
+
+```bash
+curl -s -X POST http://localhost:7860/classify \
+  -H "Content-Type: application/json" \
+  -d '{"text": "NASA engineers are planning a new mission to Mars to study the planet'\''s atmosphere and geology using advanced robotics."}' \
+  | python -m json.tool
+```
+
+---
+
+### `GET /health`
+
+Liveness probe. Returns whether the model is loaded and ready.
+
+```bash
+curl http://localhost:7860/health
+```
+
+```json
+{ "status": "healthy", "model_loaded": true }
+```
+
+---
+
+### `GET /categories`
+
+Returns the full list of categories the model can predict.
+
+```bash
+curl http://localhost:7860/categories
+```
+
+```json
+{
+  "categories": [
+    "comp.graphics",
+    "comp.sys.ibm.pc.hardware",
+    "rec.sport.hockey",
+    "sci.crypt",
+    "sci.electronics",
+    "sci.med",
+    "sci.space",
+    "talk.politics.misc"
+  ]
+}
+```
+
+---
+
+## Model details
+
+| Property | Value |
+|---|---|
+| Dataset | 20 Newsgroups (8 of 20 categories) |
+| Train / test split | Provided by `sklearn.datasets.fetch_20newsgroups` |
+| Preprocessing | Lowercase · headers / footers / quotes stripped |
+| Vectorizer | `TfidfVectorizer` · 50 000 features · unigrams + bigrams |
+| Classifier | `LogisticRegression` · C=5 · lbfgs · max_iter=1000 |
+| Training samples | 4 612 |
+| Test samples | 3 069 |
+| **Train accuracy** | **97.59 %** |
+| **Test accuracy** | **76.67 %** |
+
+### Per-class performance (test set)
+
+| Category | Precision | Recall | F1 |
+|---|---|---|---|
+| `comp.graphics` | 0.71 | 0.77 | 0.74 |
+| `comp.sys.ibm.pc.hardware` | 0.84 | 0.78 | 0.81 |
+| `rec.sport.hockey` | 0.76 | 0.93 | 0.84 |
+| `sci.crypt` | 0.83 | 0.68 | 0.75 |
+| `sci.electronics` | 0.67 | 0.68 | 0.68 |
+| `sci.med` | 0.83 | 0.79 | 0.81 |
+| `sci.space` | 0.78 | 0.76 | 0.77 |
+| `talk.politics.misc` | 0.73 | 0.74 | 0.73 |
+| **macro avg** | **0.77** | **0.77** | **0.77** |
+
+---
+
+## Project structure
+
+```
+document-classifier/
+├── app.py              # FastAPI + Gradio server
+├── train.py            # Training script
+├── requirements.txt    # Python dependencies
+├── Dockerfile          # Builds and bakes model into image
+└── model/              # Generated by train.py (git-ignored)
+    ├── classifier.pkl
+    └── categories.json
+```
+
+---
+
+## License
+
+MIT

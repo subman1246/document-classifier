@@ -1,0 +1,16 @@
+# Git history — not needed inside the image
+.git
+.gitignore
+
+# Pre-built model artefacts — regenerated during docker build by train.py
+model/
+
+# Python byte-code and caches
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Runtime / dev artefacts
+server.log
+*.log
